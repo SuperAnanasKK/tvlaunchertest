@@ -1,0 +1,29 @@
+package com.custom.tvlauncher
+
+import android.content.Context
+
+class Prefs(context: Context) {
+    private val sp = context.getSharedPreferences("launcher", Context.MODE_PRIVATE)
+
+    var theme: Int
+        get() = sp.getInt("theme", 0).coerceIn(0, Themes.all.size - 1)
+        set(v) = sp.edit().putInt("theme", v).apply()
+
+    /** 0 - ананасы, 1 - пузырьки, 2 - без украшений */
+    var decor: Int
+        get() = sp.getInt("decor", 0).coerceIn(0, 2)
+        set(v) = sp.edit().putInt("decor", v).apply()
+
+    /** 0 - мало, 1 - средне, 2 - много */
+    var density: Int
+        get() = sp.getInt("density", 1).coerceIn(0, 2)
+        set(v) = sp.edit().putInt("density", v).apply()
+
+    var columns: Int
+        get() = sp.getInt("columns", 5).coerceIn(4, 6)
+        set(v) = sp.edit().putInt("columns", v).apply()
+
+    var pinned: Set<String>
+        get() = HashSet(sp.getStringSet("pinned", emptySet()) ?: emptySet())
+        set(v) = sp.edit().putStringSet("pinned", HashSet(v)).apply()
+}

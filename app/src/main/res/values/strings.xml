@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Мой лаунчер 2</string>
+    <string name="my_apps">Приложения</string>
+    <string name="settings">Настройки</string>
+    <string name="cant_open">Не удалось открыть приложение</string>
+    <string name="hint">Удерживайте OK или нажмите MENU — меню приложения</string>
+</resources>
