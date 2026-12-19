@@ -3,6 +3,9 @@ package com.custom.tvlauncher
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
+import android.graphics.RectF
+import android.net.Uri
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -71,6 +74,10 @@ class PineappleBackground @JvmOverloads constructor(
     private var mode = 0
     private var densityLevel = 1
     private var festive = false
+    private var economy = false
+    private var wallpaper: Bitmap? = null
+    private val shadePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val wallpaperPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var glowColor = Color.argb(100, 255, 255, 255)
     private var glowShader: Shader? = null
     private var glowRadius = 0f
@@ -130,6 +137,22 @@ class PineappleBackground @JvmOverloads constructor(
     fun setGlowColor(c: Int) {
         glowColor = c
         glowShader = null
+        invalidate()
+    }
+
+    fun setEconomy(on: Boolean) { economy = on; if (on) { mode = 2; densityLevel = 0 }; invalidate() }
+
+    fun setWallpaper(value: String?) {
+        wallpaper = try {
+            if (value.isNullOrBlank()) null else {
+                val uri = Uri.parse(value)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                val sample = maxOf(1, maxOf(bounds.outWidth / 1920, bounds.outHeight / 1080))
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            }
+        } catch (_: Throwable) { null }
         invalidate()
     }
 
@@ -283,8 +306,6 @@ class PineappleBackground @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (mode == 2 && !festive) return
-
         val now = System.nanoTime()
         val dt = if (last == 0L) 0.016f else ((now - last) / 1e9f).coerceAtMost(0.1f)
         last = now
@@ -298,14 +319,25 @@ class PineappleBackground @JvmOverloads constructor(
         val h = height.toFloat()
         val d = resources.displayMetrics.density
 
-        if (mode != 2) {
+        val wall = wallpaper
+        if (wall != null && w > 0f && h > 0f) {
+            val scale = maxOf(w / wall.width, h / wall.height)
+            val sw = wall.width * scale; val sh = wall.height * scale
+            val dst = RectF((w-sw)/2f, (h-sh)/2f, (w+sw)/2f, (h+sh)/2f)
+            canvas.drawBitmap(wall, null, dst, wallpaperPaint)
+            shadePaint.color = Color.argb(142, 0, 0, 0); canvas.drawRect(0f,0f,w,h,shadePaint)
+        } else {
+            canvas.drawColor(Color.rgb(17,19,22))
             drawGlow(canvas, t, w, h, d)
-            drawDecor(canvas, t, w, h, d)
+            if (mode != 2 && !economy) drawDecor(canvas, t, w, h, d)
         }
-        if (festive) {
+        // Мягкая виньетка сохраняет читаемость по краям большого экрана.
+        shadePaint.shader = android.graphics.RadialGradient(w/2f,h/2f,maxOf(w,h)*0.78f, intArrayOf(Color.TRANSPARENT, Color.argb(105,0,0,0)), null, Shader.TileMode.CLAMP)
+        canvas.drawRect(0f,0f,w,h,shadePaint); shadePaint.shader = null
+        if (festive && !economy) {
             drawSnow(canvas, dt, t, w, h, d)
             drawGarland(canvas, t, w, d)
         }
-        postInvalidateDelayed(33)
+        if (!economy) postInvalidateDelayed(40)
     }
 }

@@ -14,7 +14,7 @@ android {
         minSdk = 21
         targetSdk = 34
         versionCode = runNumber
-        versionName = "4.2.$runNumber"
+        versionName = "5.0.$runNumber"
     }
     buildTypes {
         release {
@@ -32,4 +32,6 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("androidx.dynamicanimation:dynamicanimation:1.0.0")
+    implementation("androidx.palette:palette-ktx:1.0.0")
 }

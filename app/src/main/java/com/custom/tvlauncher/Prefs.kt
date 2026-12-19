@@ -9,9 +9,29 @@ class Prefs(context: Context) {
         get() = sp.getInt("theme", 0).coerceIn(0, Themes.all.size - 1)
         set(v) = sp.edit().putInt("theme", v).apply()
 
+    var adaptiveTheme: Boolean
+        get() = sp.getBoolean("adaptive_theme", true)
+        set(v) = sp.edit().putBoolean("adaptive_theme", v).apply()
+
+    var timeTheme: Boolean
+        get() = sp.getBoolean("time_theme", false)
+        set(v) = sp.edit().putBoolean("time_theme", v).apply()
+
+    var economy: Boolean
+        get() = sp.getBoolean("economy", false)
+        set(v) = sp.edit().putBoolean("economy", v).apply()
+
+    var sounds: Boolean
+        get() = sp.getBoolean("sounds", false)
+        set(v) = sp.edit().putBoolean("sounds", v).apply()
+
+    var wallpaper: String?
+        get() = sp.getString("wallpaper", null)
+        set(v) = sp.edit().putString("wallpaper", v).apply()
+
     /** 0 - ананасы, 1 - пузырьки, 2 - без украшений */
     var decor: Int
-        get() = sp.getInt("decor", 0).coerceIn(0, 2)
+        get() = sp.getInt("decor", 2).coerceIn(0, 2)
         set(v) = sp.edit().putInt("decor", v).apply()
 
     /** 0 - мало, 1 - средне, 2 - много */

@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -42,8 +44,10 @@ class MainActivity : Activity() {
     private val netExec = Executors.newSingleThreadExecutor()
     private var weatherData: WeatherData? = null
     private var weatherBusy = false
+    private var uiTone: ToneGenerator? = null
     private val weatherTick = object : Runnable {
         override fun run() {
+            if (prefs.timeTheme) applyLook()
             loadWeather(false)
             ui.postDelayed(this, 10 * 60_000L)
         }
@@ -85,10 +89,11 @@ class MainActivity : Activity() {
         bg = findViewById<PineappleBackground>(R.id.bg)
         grid = findViewById<RecyclerView>(R.id.grid)
         mascot = findViewById<MascotView>(R.id.mascot)
+        mascot.visibility = View.GONE
         val bubble = findViewById<BubbleView>(R.id.bubble)
         controller = MascotController(bubble, mascot)
 
-        adapter = AppAdapter(emptyList(), ::launch, ::showAppMenu)
+        adapter = AppAdapter(emptyList(), ::launch, ::showAppMenu, ::onFocusedAppColor)
         grid.layoutManager = GridLayoutManager(this, prefs.columns)
         grid.adapter = adapter
 
@@ -106,6 +111,7 @@ class MainActivity : Activity() {
         // Параллакс фона, взгляд помощника и его реплики следуют за фокусом пульта
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, newFocus ->
             if (newFocus != null) {
+                if (prefs.sounds) playUiSound(false)
                 val loc = IntArray(2)
                 newFocus.getLocationOnScreen(loc)
                 val dm = resources.displayMetrics
@@ -147,6 +153,7 @@ class MainActivity : Activity() {
         super.onResume()
         if (!ready) return
         try {
+            applyLook()
             updateFestive()
             refresh(firstLoad)
             firstLoad = false
@@ -167,12 +174,16 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         super.onDestroy()
         netExec.shutdown()
+        try { uiTone?.release() } catch (_: Throwable) { }
+        uiTone = null
     }
 
     // ---------- оформление ----------
 
     private fun applyLook() {
-        val t = Themes.all[prefs.theme]
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val effectiveTheme = if (prefs.timeTheme) when (hour) { in 6..16 -> 1; in 17..20 -> 2; else -> 0 } else prefs.theme
+        val t = Themes.all[effectiveTheme]
         window.setBackgroundDrawable(GradientDrawable(GradientDrawable.Orientation.TL_BR, t.bg))
 
         findViewById<TextView>(R.id.tv_time).setTextColor(t.text)
@@ -182,12 +193,26 @@ class MainActivity : Activity() {
         findViewById<TextView>(R.id.tv_weather).setTextColor(t.text)
         findViewById<TextView>(R.id.tv_weather_sub).setTextColor(t.textSoft)
 
-        bg.setDecor(prefs.decor, prefs.density)
+        bg.setDecor(if (prefs.economy) 2 else prefs.decor, if (prefs.economy) 0 else prefs.density)
         bg.setGlowColor(t.glow)
+        bg.setEconomy(prefs.economy)
+        bg.setWallpaper(prefs.wallpaper)
 
         (grid.layoutManager as GridLayoutManager).spanCount = prefs.columns
         adapter.setTheme(t)
         updateFestive()
+    }
+
+    private fun playUiSound(launch: Boolean) {
+        try {
+            if (uiTone == null) uiTone = ToneGenerator(AudioManager.STREAM_SYSTEM, 12)
+            uiTone?.startTone(if (launch) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_BEEP, if (launch) 75 else 28)
+        } catch (_: Throwable) { }
+    }
+
+    private fun onFocusedAppColor(color: Int) {
+        if (!prefs.adaptiveTheme) return
+        bg.setGlowColor(Color.argb(105, Color.red(color), Color.green(color), Color.blue(color)))
     }
 
     /** Новогоднее оформление: снег, гирлянда, шапка на Ананасике */
@@ -212,7 +237,12 @@ class MainActivity : Activity() {
             "Колонок: " + prefs.columns,
             "Новый год: " + nyNames[prefs.newYear],
             "Скрытые приложения: " + hiddenApps().size,
-            "Погода: " + (if (prefs.weatherOn) prefs.city.name else "выключена")
+            "Погода: " + (if (prefs.weatherOn) prefs.city.name else "выключена"),
+            "Цвет под приложение: " + if (prefs.adaptiveTheme) "вкл" else "выкл",
+            "Тема по времени суток: " + if (prefs.timeTheme) "вкл" else "выкл",
+            "Звуки: " + if (prefs.sounds) "вкл" else "выкл",
+            "Экономия ресурсов: " + if (prefs.economy) "вкл" else "выкл",
+            "Свои обои с USB"
         )
         dialog().setTitle("Оформление").setItems(menu) { _, which ->
             when (which) {
@@ -223,8 +253,30 @@ class MainActivity : Activity() {
                 4 -> choose("Новогоднее оформление", nyNames, prefs.newYear) { prefs.newYear = it }
                 5 -> showHiddenMenu()
                 6 -> showWeatherMenu()
+                7 -> { prefs.adaptiveTheme = !prefs.adaptiveTheme; applyLook(); showCustomizeMenu() }
+                8 -> { prefs.timeTheme = !prefs.timeTheme; applyLook(); showCustomizeMenu() }
+                9 -> { prefs.sounds = !prefs.sounds; showCustomizeMenu() }
+                10 -> { prefs.economy = !prefs.economy; applyLook(); showCustomizeMenu() }
+                11 -> chooseWallpaper()
             }
         }.show()
+    }
+
+    private fun chooseWallpaper() {
+        try {
+            val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type = "image/*"; addCategory(Intent.CATEGORY_OPENABLE); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) }
+            startActivityForResult(i, 741)
+        } catch (_: Throwable) { Toast.makeText(this, "Выбор обоев недоступен", Toast.LENGTH_SHORT).show() }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 741 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Throwable) { }
+            prefs.wallpaper = uri.toString(); applyLook(); showCustomizeMenu()
+        }
     }
 
     private fun choose(title: String, names: Array<String>, current: Int, save: (Int) -> Unit) {
@@ -330,6 +382,7 @@ class MainActivity : Activity() {
             return
         }
         try {
+            if (prefs.sounds) playUiSound(true)
             startActivity(app.intent)
         } catch (e: Exception) {
             Toast.makeText(this, R.string.cant_open, Toast.LENGTH_SHORT).show()

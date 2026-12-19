@@ -1,37 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:clipChildren="false"
-    android:clipToPadding="false"
-    android:padding="10dp">
-
-    <LinearLayout
-        android:id="@+id/card"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/card_bg"
-        android:gravity="center_horizontal"
-        android:orientation="vertical"
-        android:padding="8dp">
-
-        <ImageView
-            android:id="@+id/banner"
-            android:layout_width="match_parent"
-            android:layout_height="100dp"
-            android:padding="6dp"
-            android:scaleType="fitCenter" />
-
-        <TextView
-            android:id="@+id/label"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:ellipsize="marquee"
-            android:gravity="center"
-            android:marqueeRepeatLimit="marquee_forever"
-            android:singleLine="true"
-            android:textColor="#4E2600"
-            android:textSize="15sp" />
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:clipChildren="false" android:clipToPadding="false" android:padding="14dp">
+    <LinearLayout android:id="@+id/card" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:background="@drawable/card_bg" android:gravity="center_horizontal" android:orientation="vertical"
+        android:padding="12dp" android:clipToOutline="true">
+        <FrameLayout android:layout_width="match_parent" android:layout_height="104dp" android:background="#22FFFFFF" android:padding="10dp">
+            <ImageView android:id="@+id/banner" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:background="#00000000" />
+        </FrameLayout>
+        <TextView android:id="@+id/label" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="9dp" android:ellipsize="marquee" android:gravity="center" android:marqueeRepeatLimit="marquee_forever"
+            android:singleLine="true" android:textColor="#FFFFFF" android:textSize="14sp" />
     </LinearLayout>
+    <View android:id="@+id/shine" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:layout_margin="14dp" android:background="@drawable/focus_shine" android:alpha="0" android:clickable="false" />
 </FrameLayout>
