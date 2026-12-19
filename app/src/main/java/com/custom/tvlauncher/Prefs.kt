@@ -23,6 +23,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("columns", 5).coerceIn(4, 6)
         set(v) = sp.edit().putInt("columns", v).apply()
 
+    /** 0 - авто (13 дек - 13 янв), 1 - всегда, 2 - выключено */
+    var newYear: Int
+        get() = sp.getInt("newyear", 0).coerceIn(0, 2)
+        set(v) = sp.edit().putInt("newyear", v).apply()
+
     var pinned: Set<String>
         get() = HashSet(sp.getStringSet("pinned", emptySet()) ?: emptySet())
         set(v) = sp.edit().putStringSet("pinned", HashSet(v)).apply()

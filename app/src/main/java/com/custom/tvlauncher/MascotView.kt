@@ -40,6 +40,8 @@ class MascotView @JvmOverloads constructor(
     private val dst = RectF()
     private val tmp = RectF()
     private val mouth = Path()
+    private val hatPath = Path()
+    private var hat = false
     private val rnd = Random()
 
     private val dark = Color.parseColor("#3B1D00")
@@ -63,6 +65,11 @@ class MascotView @JvmOverloads constructor(
     fun lookAt(x: Float, y: Float) {
         lookX = x.coerceIn(-1f, 1f)
         lookY = y.coerceIn(-1f, 1f)
+    }
+
+    fun setHat(on: Boolean) {
+        hat = on
+        invalidate()
     }
 
     fun hop() {
@@ -93,7 +100,7 @@ class MascotView @JvmOverloads constructor(
         curX += (lookX - curX) * 0.18f
         curY += (lookY - curY) * 0.18f
 
-        var h = height - 26f * d
+        var h = height - 34f * d
         var w = h * b.width / b.height
         if (w > width - 8f * d) {
             w = width - 8f * d
@@ -117,6 +124,7 @@ class MascotView @JvmOverloads constructor(
         dst.set(-w / 2f, -h, w / 2f, 0f)
         canvas.drawBitmap(b, null, dst, paint)
         drawFace(canvas, w, h, t, now, d)
+        if (hat) drawHat(canvas, w, h)
         canvas.restore()
 
         if (isFocused) {
@@ -127,6 +135,38 @@ class MascotView @JvmOverloads constructor(
         }
 
         postInvalidateDelayed(33)
+    }
+
+    /** Шапка Деда Мороза набекрень на макушке */
+    private fun drawHat(canvas: Canvas, w: Float, h: Float) {
+        val d = resources.displayMetrics.density
+        canvas.save()
+        canvas.translate(w * 0.02f, -h * 0.90f)
+        canvas.rotate(-12f)
+
+        val bw = w * 0.52f
+        val bh = maxOf(h * 0.05f, 5f * d)
+        val ch = h * 0.17f
+
+        hatPath.reset()
+        hatPath.moveTo(-bw * 0.42f, 0f)
+        hatPath.quadTo(-bw * 0.30f, -ch * 0.9f, bw * 0.28f, -ch)
+        hatPath.quadTo(bw * 0.12f, -ch * 0.35f, bw * 0.42f, 0f)
+        hatPath.close()
+        fill.color = Color.rgb(211, 47, 47)
+        canvas.drawPath(hatPath, fill)
+
+        // белая оторочка и помпон
+        fill.color = Color.WHITE
+        stroke.color = Color.argb(160, 160, 160, 160)
+        stroke.strokeWidth = 1f * d
+        tmp.set(-bw / 2f, -bh / 2f, bw / 2f, bh / 2f)
+        canvas.drawRoundRect(tmp, bh / 2f, bh / 2f, fill)
+        canvas.drawRoundRect(tmp, bh / 2f, bh / 2f, stroke)
+        canvas.drawCircle(bw * 0.28f, -ch, bh * 0.9f, fill)
+        canvas.drawCircle(bw * 0.28f, -ch, bh * 0.9f, stroke)
+
+        canvas.restore()
     }
 
     private fun drawFace(canvas: Canvas, w: Float, h: Float, t: Float, now: Long, d: Float) {

@@ -128,6 +128,7 @@ class MainActivity : Activity() {
         super.onResume()
         if (!ready) return
         try {
+            updateFestive()
             refresh(firstLoad)
             firstLoad = false
             controller.onResume()
@@ -157,6 +158,15 @@ class MainActivity : Activity() {
 
         (grid.layoutManager as GridLayoutManager).spanCount = prefs.columns
         adapter.setTheme(t)
+        updateFestive()
+    }
+
+    /** Новогоднее оформление: снег, гирлянда, шапка на Ананасике */
+    private fun updateFestive() {
+        val on = Season.isNewYear(prefs.newYear)
+        bg.setFestive(on)
+        mascot.setHat(on)
+        controller.newYear = on
     }
 
     private fun dialog(): AlertDialog.Builder =
@@ -165,11 +175,13 @@ class MainActivity : Activity() {
     private fun showCustomizeMenu() {
         val decorNames = arrayOf("Ананасы", "Пузырьки", "Без украшений")
         val densNames = arrayOf("Мало", "Средне", "Много")
+        val nyNames = arrayOf("Авто (13 дек — 13 янв)", "Всегда включено", "Выключено")
         val menu = arrayOf(
             "Тема: " + Themes.all[prefs.theme].name,
             "Фон: " + decorNames[prefs.decor],
             "Количество украшений: " + densNames[prefs.density],
-            "Колонок: " + prefs.columns
+            "Колонок: " + prefs.columns,
+            "Новый год: " + nyNames[prefs.newYear]
         )
         dialog().setTitle("Оформление").setItems(menu) { _, which ->
             when (which) {
@@ -177,6 +189,7 @@ class MainActivity : Activity() {
                 1 -> choose("Фон", decorNames, prefs.decor) { prefs.decor = it }
                 2 -> choose("Количество украшений", densNames, prefs.density) { prefs.density = it }
                 3 -> choose("Колонок", arrayOf("4", "5", "6"), prefs.columns - 4) { prefs.columns = it + 4 }
+                4 -> choose("Новогоднее оформление", nyNames, prefs.newYear) { prefs.newYear = it }
             }
         }.show()
     }

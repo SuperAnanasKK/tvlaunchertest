@@ -18,6 +18,7 @@ class MascotController(
     private val recent = ArrayList<String>()
 
     var appCount = 0
+    var newYear = false
 
     private var started = false
     private var onScreenMs = 0L
@@ -57,7 +58,8 @@ class MascotController(
         resumedAt = now
         if (!started) {
             started = true
-            say(greetingWord() + "! Я Ананасик, ваш помощник. Выбирайте, что будем смотреть.")
+            val special = if (newYear) specialDayLine() else null
+            say(special ?: (greetingWord() + "! Я Ананасик, ваш помощник. Выбирайте, что будем смотреть."))
         } else {
             say(welcomeBack(now - pausedAt))
         }
@@ -221,7 +223,57 @@ class MascotController(
         pool.addAll(extra)
         pool.addAll(extra)
 
+        if (newYear) {
+            val ny = newYearPhrases()
+            pool.addAll(ny)
+            pool.addAll(ny)
+            pool.addAll(ny)
+        }
+
         return pick(pool)
+    }
+
+    private fun specialDayLine(): String? {
+        val c = Calendar.getInstance()
+        val m = c.get(Calendar.MONTH)
+        val d = c.get(Calendar.DAY_OF_MONTH)
+        return when {
+            m == Calendar.DECEMBER && d == 31 ->
+                "Сегодня последний день года! Загадывайте желания, я никому не скажу."
+            m == Calendar.JANUARY && d == 1 ->
+                "С Новым годом! Пусть он будет сладким, как спелый ананас!"
+            m == Calendar.JANUARY && d == 7 ->
+                "С Рождеством! Тепла и уюта вашему дому."
+            else -> null
+        }
+    }
+
+    private fun newYearPhrases(): List<String> {
+        val list = ArrayList<String>()
+        val c = Calendar.getInstance()
+        val m = c.get(Calendar.MONTH)
+        val d = c.get(Calendar.DAY_OF_MONTH)
+
+        if (m == Calendar.DECEMBER && d <= 30) {
+            val n = 32 - d
+            val word = plural(n.toLong(), "день", "дня", "дней")
+            val verb = if (n % 10 == 1 && n % 100 != 11) "остался" else "осталось"
+            list.add("До Нового года $verb $n $word!")
+            list.add("Новый год совсем близко: $verb $n $word. Ёлку уже нарядили?")
+        }
+        specialDayLine()?.let { list.add(it) }
+        if (m == Calendar.JANUARY && d in 2..6) list.add("Праздники продолжаются, отдыхайте и ни в чём себе не отказывайте!")
+        if (m == Calendar.JANUARY && d in 8..13) list.add("Праздники заканчиваются, а ананасы вечны.")
+        if (m == Calendar.JANUARY && d >= 12) list.add("Завтра или послезавтра Старый Новый год, так что праздновать можно ещё раз!")
+
+        list.add("Я надел шапку Деда Мороза. Не смейтесь, она мне как раз.")
+        list.add("Мне идёт шапка, правда?")
+        list.add("Ёлка, мандарины и хороший фильм — вот и весь Новый год.")
+        list.add("Снег идёт, а вам не холодно. Красота!")
+        list.add("Включите новогоднее кино, а я пока приготовлю попкорн. Ананасовый, конечно.")
+        list.add("Загадайте желание. Ананасы умеют хранить секреты.")
+        list.add("Видите, как мигает гирлянда? Это я старался.")
+        return list
     }
 
     private fun welcomeBack(away: Long): String {

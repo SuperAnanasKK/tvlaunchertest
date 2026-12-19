@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.util.AttributeSet
@@ -19,6 +20,7 @@ import kotlin.random.Random
 /**
  * Живой фон: плавающие световые пятна + украшения в три слоя глубины
  * (ананасы или пузырьки). Сдвиг зависит от фокуса пульта (setParallax).
+ * В новогодний период добавляются снег и гирлянда.
  */
 class PineappleBackground @JvmOverloads constructor(
     context: Context,
@@ -44,10 +46,31 @@ class PineappleBackground @JvmOverloads constructor(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val snowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bulbPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val wirePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val wirePath = Path()
     private val items = ArrayList<Item>()
+
+    private val bulbColors = intArrayOf(
+        Color.rgb(255, 64, 64),
+        Color.rgb(255, 214, 0),
+        Color.rgb(76, 217, 100),
+        Color.rgb(64, 156, 255)
+    )
+
+    // снежинки
+    private val flakeCount = 80
+    private val flX = FloatArray(flakeCount)
+    private val flY = FloatArray(flakeCount)
+    private val flSize = FloatArray(flakeCount)
+    private val flSpeed = FloatArray(flakeCount)
+    private val flPhase = FloatArray(flakeCount)
+    private var flakesReady = false
 
     private var mode = 0
     private var densityLevel = 1
+    private var festive = false
     private var glowColor = Color.argb(100, 255, 255, 255)
     private var glowShader: Shader? = null
     private var glowRadius = 0f
@@ -61,6 +84,18 @@ class PineappleBackground @JvmOverloads constructor(
 
     init {
         circlePaint.color = Color.WHITE
+        snowPaint.color = Color.WHITE
+        wirePaint.style = Paint.Style.STROKE
+        wirePaint.strokeCap = Paint.Cap.ROUND
+        wirePaint.color = Color.argb(200, 30, 30, 30)
+
+        val fr = Random(7)
+        for (i in 0 until flakeCount) {
+            flX[i] = fr.nextFloat()
+            flSize[i] = 1.2f + fr.nextFloat() * 2.6f
+            flSpeed[i] = 18f + flSize[i] * 10f + fr.nextFloat() * 8f
+            flPhase[i] = fr.nextFloat() * 6.28f
+        }
         build()
     }
 
@@ -98,6 +133,12 @@ class PineappleBackground @JvmOverloads constructor(
         invalidate()
     }
 
+    /** Новогоднее оформление: снег и гирлянда */
+    fun setFestive(on: Boolean) {
+        festive = on
+        invalidate()
+    }
+
     /** px, py от -1 до 1: где находится фокус на экране */
     fun setParallax(px: Float, py: Float) {
         targetX = px
@@ -118,6 +159,7 @@ class PineappleBackground @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         glowShader = null
+        flakesReady = false
     }
 
     private fun drawBlob(canvas: Canvas, x: Float, y: Float) {
@@ -152,25 +194,8 @@ class PineappleBackground @JvmOverloads constructor(
         )
     }
 
-    override fun onDraw(canvas: Canvas) {
-        if (mode == 2) return
-
-        val now = System.nanoTime()
-        val dt = if (last == 0L) 0.016f else ((now - last) / 1e9f).coerceAtMost(0.1f)
-        last = now
-
-        val k = 1f - exp(-dt * 3.5f)
-        curX += (targetX - curX) * k
-        curY += (targetY - curY) * k
-
-        val t = (now - start) / 1e9f
-        val w = width.toFloat()
-        val h = height.toFloat()
-        val d = resources.displayMetrics.density
+    private fun drawDecor(canvas: Canvas, t: Float, w: Float, h: Float, d: Float) {
         val maxShift = 160f * d
-
-        drawGlow(canvas, t, w, h, d)
-
         val b = bmp
         for ((li, layer) in layers.withIndex()) {
             var scale = 1f
@@ -209,6 +234,77 @@ class PineappleBackground @JvmOverloads constructor(
                     canvas.drawCircle(x, y, r, circlePaint)
                 }
             }
+        }
+    }
+
+    private fun drawSnow(canvas: Canvas, dt: Float, t: Float, w: Float, h: Float, d: Float) {
+        if (h <= 0f) return
+        if (!flakesReady) {
+            val r = Random(11)
+            for (i in 0 until flakeCount) flY[i] = r.nextFloat() * h
+            flakesReady = true
+        }
+        for (i in 0 until flakeCount) {
+            flY[i] += flSpeed[i] * d * dt
+            if (flY[i] > h + 10f * d) flY[i] = -10f * d
+            val depth = flSize[i] / 3.8f
+            val sx = flX[i] * w + sin(t * 0.7f + flPhase[i]) * 16f * d - curX * depth * 70f * d
+            val x = wrap(sx + 10f * d, w + 20f * d) - 10f * d
+            snowPaint.alpha = (120 + 110 * depth).toInt().coerceIn(0, 255)
+            canvas.drawCircle(x, flY[i], flSize[i] * d, snowPaint)
+        }
+    }
+
+    private fun drawGarland(canvas: Canvas, t: Float, w: Float, d: Float) {
+        val step = 64f * d
+        val sag = 22f * d
+        wirePaint.strokeWidth = 1.6f * d
+        var idx = 0
+        var x0 = -8f * d
+        while (x0 < w) {
+            wirePath.reset()
+            wirePath.moveTo(x0, 0f)
+            wirePath.quadTo(x0 + step / 2f, sag, x0 + step, 0f)
+            canvas.drawPath(wirePath, wirePaint)
+            for (k in 1..2) {
+                val tt = k / 3f
+                val bx = x0 + tt * step
+                val by = 2f * (1f - tt) * tt * sag + 7f * d
+                val a = (150 + 105 * sin(t * 2.2f + idx * 1.7f)).toInt().coerceIn(40, 255)
+                bulbPaint.color = bulbColors[idx % bulbColors.size]
+                bulbPaint.alpha = a / 3
+                canvas.drawCircle(bx, by, 8f * d, bulbPaint)
+                bulbPaint.alpha = a
+                canvas.drawCircle(bx, by, 4.2f * d, bulbPaint)
+                idx++
+            }
+            x0 += step
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (mode == 2 && !festive) return
+
+        val now = System.nanoTime()
+        val dt = if (last == 0L) 0.016f else ((now - last) / 1e9f).coerceAtMost(0.1f)
+        last = now
+
+        val k = 1f - exp(-dt * 3.5f)
+        curX += (targetX - curX) * k
+        curY += (targetY - curY) * k
+
+        val t = (now - start) / 1e9f
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val d = resources.displayMetrics.density
+
+        if (mode != 2) {
+            drawGlow(canvas, t, w, h, d)
+            drawDecor(canvas, t, w, h, d)
+        }
+        if (festive) {
+            drawSnow(canvas, dt, t, w, h, d)
+            drawGarland(canvas, t, w, d)
         }
         postInvalidateDelayed(33)
     }

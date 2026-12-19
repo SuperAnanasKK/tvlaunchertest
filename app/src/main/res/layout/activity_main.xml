@@ -13,7 +13,7 @@
         android:layout_height="match_parent"
         android:orientation="vertical"
         android:paddingStart="48dp"
-        android:paddingTop="16dp"
+        android:paddingTop="28dp"
         android:paddingEnd="48dp">
 
         <LinearLayout
