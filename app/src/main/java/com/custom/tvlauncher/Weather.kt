@@ -163,9 +163,9 @@ object Weather {
     fun title(w: WeatherData, city: String): String =
         emoji(w.code, w.isDay) + " " + fmt(w.temp) + "  " + city
 
+    /** Короткая подпись в одну строку */
     fun subtitle(w: WeatherData): String =
-        describe(w.code) + ", ощущается " + fmt(w.feels) + "\n" +
-            "Сегодня " + fmt(w.min) + "…" + fmt(w.max) + ", ветер " + w.wind + " м/с"
+        describe(w.code) + ", ощущ. " + fmt(w.feels)
 
     /** Реплики Ананасика про погоду за окном. */
     fun mascotPhrases(w: WeatherData, city: String): List<String> {

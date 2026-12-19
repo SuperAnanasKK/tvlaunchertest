@@ -52,7 +52,7 @@
                 android:id="@+id/weather_box"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="40dp"
+                android:layout_marginStart="24dp"
                 android:orientation="vertical"
                 android:visibility="gone">
 
@@ -60,20 +60,22 @@
                     android:id="@+id/tv_weather"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
                     android:fontFamily="sans-serif-light"
+                    android:maxWidth="180dp"
                     android:singleLine="true"
                     android:textColor="#FFFFFF"
-                    android:textSize="28sp" />
+                    android:textSize="18sp" />
 
                 <TextView
                     android:id="@+id/tv_weather_sub"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
-                    android:maxLines="2"
-                    android:maxWidth="300dp"
+                    android:maxLines="1"
+                    android:maxWidth="180dp"
                     android:textColor="#FFFFFF"
-                    android:textSize="14sp" />
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <View
