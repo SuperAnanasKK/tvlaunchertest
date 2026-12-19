@@ -20,6 +20,9 @@ class MascotController(
     var appCount = 0
     var newYear = false
 
+    /** Реплики про погоду за окном (заполняет MainActivity после загрузки погоды) */
+    var weatherPhrases: List<String> = emptyList()
+
     private var started = false
     private var onScreenMs = 0L
     private var resumedAt = 0L
@@ -222,6 +225,11 @@ class MascotController(
         }
         pool.addAll(extra)
         pool.addAll(extra)
+
+        if (weatherPhrases.isNotEmpty()) {
+            pool.addAll(weatherPhrases)
+            pool.addAll(weatherPhrases)
+        }
 
         if (newYear) {
             val ny = newYearPhrases()

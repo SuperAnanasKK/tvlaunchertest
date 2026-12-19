@@ -3,6 +3,7 @@ package com.custom.tvlauncher
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -14,11 +15,15 @@ import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
 
@@ -32,6 +37,17 @@ class MainActivity : Activity() {
     private var firstLoad = true
     private var ready = false
     private val ui = Handler(Looper.getMainLooper())
+
+    // погода
+    private val netExec = Executors.newSingleThreadExecutor()
+    private var weatherData: WeatherData? = null
+    private var weatherBusy = false
+    private val weatherTick = object : Runnable {
+        override fun run() {
+            loadWeather(false)
+            ui.postDelayed(this, 10 * 60_000L)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,6 +96,9 @@ class MainActivity : Activity() {
             versionLabel() + "  ·  " + getString(R.string.hint)
 
         applyLook()
+
+        weatherData = Weather.fromJson(prefs.weatherCache)
+        renderWeather()
 
         // Нажатие OK на ананасе: он смеётся
         mascot.setOnClickListener { controller.tickle() }
@@ -132,6 +151,8 @@ class MainActivity : Activity() {
             refresh(firstLoad)
             firstLoad = false
             controller.onResume()
+            ui.removeCallbacks(weatherTick)
+            ui.post(weatherTick)
         } catch (e: Throwable) {
             showFatal(e)
         }
@@ -139,7 +160,13 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        ui.removeCallbacks(weatherTick)
         if (ready) controller.onPause()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        netExec.shutdown()
     }
 
     // ---------- оформление ----------
@@ -152,6 +179,8 @@ class MainActivity : Activity() {
         findViewById<TextView>(R.id.tv_date).setTextColor(t.textSoft)
         findViewById<TextView>(R.id.hint).setTextColor(t.textSoft)
         findViewById<TextView>(R.id.title).setTextColor(t.text)
+        findViewById<TextView>(R.id.tv_weather).setTextColor(t.text)
+        findViewById<TextView>(R.id.tv_weather_sub).setTextColor(t.textSoft)
 
         bg.setDecor(prefs.decor, prefs.density)
         bg.setGlowColor(t.glow)
@@ -181,7 +210,9 @@ class MainActivity : Activity() {
             "Фон: " + decorNames[prefs.decor],
             "Количество украшений: " + densNames[prefs.density],
             "Колонок: " + prefs.columns,
-            "Новый год: " + nyNames[prefs.newYear]
+            "Новый год: " + nyNames[prefs.newYear],
+            "Скрытые приложения: " + hiddenApps().size,
+            "Погода: " + (if (prefs.weatherOn) prefs.city.name else "выключена")
         )
         dialog().setTitle("Оформление").setItems(menu) { _, which ->
             when (which) {
@@ -190,6 +221,8 @@ class MainActivity : Activity() {
                 2 -> choose("Количество украшений", densNames, prefs.density) { prefs.density = it }
                 3 -> choose("Колонок", arrayOf("4", "5", "6"), prefs.columns - 4) { prefs.columns = it + 4 }
                 4 -> choose("Новогоднее оформление", nyNames, prefs.newYear) { prefs.newYear = it }
+                5 -> showHiddenMenu()
+                6 -> showWeatherMenu()
             }
         }.show()
     }
@@ -262,6 +295,7 @@ class MainActivity : Activity() {
     private fun loadApps(): List<AppInfo> {
         val pm = packageManager
         val pinned = prefs.pinned
+        val hidden = prefs.hidden
         val result = LinkedHashMap<String, AppInfo>()
 
         fun query(category: String) {
@@ -269,7 +303,7 @@ class MainActivity : Activity() {
             for (ri in pm.queryIntentActivities(i, 0)) {
                 try {
                     val pkg = ri.activityInfo.packageName
-                    if (pkg == packageName || result.containsKey(pkg)) continue
+                    if (pkg == packageName || result.containsKey(pkg) || hidden.contains(pkg)) continue
                     val banner = ri.activityInfo.loadBanner(pm) ?: ri.loadIcon(pm)
                     val launch = Intent(Intent.ACTION_MAIN).addCategory(category)
                         .setClassName(pkg, ri.activityInfo.name)
@@ -307,19 +341,251 @@ class MainActivity : Activity() {
     private fun showAppMenu(app: AppInfo) {
         val pinned = prefs.pinned
         val isPinned = pinned.contains(app.pkg)
-        val menu = arrayOf(
-            if (isPinned) "Открепить" else "Закрепить наверху",
-            "Информация о приложении"
-        )
-        dialog().setTitle(app.label).setItems(menu) { _, which ->
-            if (which == 0) {
-                prefs.pinned = if (isPinned) pinned - app.pkg else pinned + app.pkg
-                refresh(false)
-                controller.pinned(!isPinned)
-            } else {
-                openAppInfo(app)
-            }
+        val removal = removalKind(app.pkg)
+
+        val names = ArrayList<String>()
+        val actions = ArrayList<() -> Unit>()
+
+        names.add(if (isPinned) "Открепить" else "Закрепить наверху")
+        actions.add {
+            prefs.pinned = if (isPinned) pinned - app.pkg else pinned + app.pkg
+            refresh(false)
+            controller.pinned(!isPinned)
+        }
+
+        names.add("Скрыть с главного экрана")
+        actions.add { hideApp(app) }
+
+        names.add("Информация о приложении")
+        actions.add { openAppInfo(app) }
+
+        if (removal != REMOVAL_NONE) {
+            names.add(if (removal == REMOVAL_UPDATES) "Удалить обновления" else "Удалить")
+            actions.add { uninstall(app) }
+        }
+
+        dialog().setTitle(app.label).setItems(names.toTypedArray()) { _, which ->
+            actions[which]()
         }.show()
+    }
+
+    // ---------- скрытие и удаление ----------
+
+    private val REMOVAL_NONE = 0
+    private val REMOVAL_FULL = 1
+    private val REMOVAL_UPDATES = 2
+
+    /** Что можно удалить: обычное приложение целиком, только обновления системного или ничего. */
+    private fun removalKind(pkg: String): Int = try {
+        val f = packageManager.getApplicationInfo(pkg, 0).flags
+        val system = (f and ApplicationInfo.FLAG_SYSTEM) != 0
+        val updated = (f and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+        when {
+            !system -> REMOVAL_FULL
+            updated -> REMOVAL_UPDATES
+            else -> REMOVAL_NONE
+        }
+    } catch (e: Exception) {
+        REMOVAL_NONE
+    }
+
+    private fun uninstall(app: AppInfo) {
+        try {
+            startActivity(
+                Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.pkg}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            // список обновится сам: после возврата сработает onResume
+        } catch (e: Exception) {
+            Log.e("TVLauncher", "uninstall", e)
+            Toast.makeText(this, "Окно удаления недоступно. Откройте «Информацию о приложении».", Toast.LENGTH_LONG).show()
+            openAppInfo(app)
+        }
+    }
+
+    private fun hideApp(app: AppInfo) {
+        prefs.hidden = prefs.hidden + app.pkg
+        prefs.pinned = prefs.pinned - app.pkg
+        refresh(false)
+        controller.say("Спрятал «" + app.label.removePrefix("★ ") + "». Вернуть можно в «Оформление» → «Скрытые приложения».")
+    }
+
+    /** Скрытые приложения (пакет, название). Заодно убирает из списка уже удалённые. */
+    private fun hiddenApps(): List<Pair<String, String>> {
+        val pm = packageManager
+        val stored = prefs.hidden
+        val found = ArrayList<Pair<String, String>>()
+        for (pkg in stored) {
+            try {
+                found.add(pkg to pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString())
+            } catch (e: Exception) {
+                // приложение удалено — забываем
+            }
+        }
+        if (found.size != stored.size) prefs.hidden = found.map { it.first }.toSet()
+        return found.sortedBy { it.second.lowercase() }
+    }
+
+    private fun showHiddenMenu() {
+        val list = hiddenApps()
+        if (list.isEmpty()) {
+            Toast.makeText(this, "Скрытых приложений нет", Toast.LENGTH_SHORT).show()
+            showCustomizeMenu()
+            return
+        }
+        val names = list.map { "Показать: " + it.second }.toTypedArray()
+        dialog().setTitle("Скрытые приложения").setItems(names) { _, which ->
+            prefs.hidden = prefs.hidden - list[which].first
+            refresh(false)
+            showHiddenMenu()
+        }.setNegativeButton("Назад") { _, _ -> showCustomizeMenu() }.show()
+    }
+
+    // ---------- погода ----------
+
+    private fun renderWeather() {
+        val box = findViewById<View>(R.id.weather_box)
+        val w = weatherData
+        // слишком старые данные (телевизор давно без сети) не показываем
+        if (!prefs.weatherOn || w == null || System.currentTimeMillis() - w.time > 3 * 3600_000L) {
+            box.visibility = View.GONE
+            return
+        }
+        val city = prefs.city.name
+        findViewById<TextView>(R.id.tv_weather).text = Weather.title(w, city)
+        findViewById<TextView>(R.id.tv_weather_sub).text = Weather.subtitle(w)
+        box.visibility = View.VISIBLE
+    }
+
+    /** Загружает погоду, если данным больше 30 минут (или force). */
+    private fun loadWeather(force: Boolean) {
+        if (!prefs.weatherOn) {
+            renderWeather()
+            return
+        }
+        val cached = weatherData
+        if (!force && cached != null && System.currentTimeMillis() - cached.time < 30 * 60_000L) return
+        if (weatherBusy) return
+        weatherBusy = true
+        val city = prefs.city
+        netExec.execute {
+            val result = try {
+                Weather.fetch(city.lat, city.lon)
+            } catch (e: Throwable) {
+                Log.w("TVLauncher", "weather failed: " + e)
+                null
+            }
+            runOnUiThread {
+                weatherBusy = false
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                // за время запроса город мог смениться — тогда ответ игнорируем
+                if (result != null && prefs.city == city) {
+                    weatherData = result
+                    prefs.weatherCache = Weather.toJson(result)
+                    controller.weatherPhrases = Weather.mascotPhrases(result, city.name)
+                    renderWeather()
+                }
+            }
+        }
+    }
+
+    private fun showWeatherMenu() {
+        val on = prefs.weatherOn
+        val menu = arrayOf(
+            "Показывать погоду: " + (if (on) "да" else "нет"),
+            "Город: " + prefs.city.name,
+            "Обновить сейчас"
+        )
+        dialog().setTitle("Погода").setItems(menu) { _, which ->
+            when (which) {
+                0 -> {
+                    prefs.weatherOn = !on
+                    if (prefs.weatherOn) loadWeather(true) else renderWeather()
+                    showWeatherMenu()
+                }
+                1 -> showCityMenu()
+                2 -> {
+                    prefs.weatherOn = true
+                    Toast.makeText(this, "Обновляю погоду…", Toast.LENGTH_SHORT).show()
+                    loadWeather(true)
+                    showWeatherMenu()
+                }
+            }
+        }.setNegativeButton("Назад") { _, _ -> showCustomizeMenu() }.show()
+    }
+
+    private fun showCityMenu() {
+        val names = ArrayList<String>()
+        for (c in Weather.presets) names.add(c.name)
+        names.add("Найти другой город…")
+        dialog().setTitle("Город").setItems(names.toTypedArray()) { _, which ->
+            if (which < Weather.presets.size) setCity(Weather.presets[which]) else showCitySearch()
+        }.setNegativeButton("Назад") { _, _ -> showWeatherMenu() }.show()
+    }
+
+    private fun setCity(c: City) {
+        prefs.city = c
+        prefs.weatherOn = true
+        weatherData = null
+        controller.weatherPhrases = emptyList()
+        renderWeather()
+        loadWeather(true)
+        showWeatherMenu()
+    }
+
+    private fun showCitySearch() {
+        val input = EditText(this)
+        input.setSingleLine(true)
+        input.hint = "Название города"
+        input.imeOptions = EditorInfo.IME_ACTION_SEARCH
+
+        val d = dialog().setTitle("Найти город").setView(input)
+            .setPositiveButton("Найти") { _, _ -> searchCity(input.text.toString().trim()) }
+            .setNegativeButton("Назад") { _, _ -> showCityMenu() }
+            .create()
+        input.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                d.dismiss()
+                searchCity(input.text.toString().trim())
+                true
+            } else false
+        }
+        d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        d.show()
+    }
+
+    private fun searchCity(query: String) {
+        if (query.length < 2) {
+            Toast.makeText(this, "Введите хотя бы 2 буквы", Toast.LENGTH_SHORT).show()
+            showCitySearch()
+            return
+        }
+        Toast.makeText(this, "Ищу…", Toast.LENGTH_SHORT).show()
+        netExec.execute {
+            val found = try {
+                Weather.search(query)
+            } catch (e: Throwable) {
+                Log.w("TVLauncher", "city search failed: " + e)
+                null
+            }
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                when {
+                    found == null -> {
+                        Toast.makeText(this, "Нет связи с сервисом погоды", Toast.LENGTH_LONG).show()
+                        showCityMenu()
+                    }
+                    found.isEmpty() -> {
+                        Toast.makeText(this, "Город не найден", Toast.LENGTH_SHORT).show()
+                        showCitySearch()
+                    }
+                    else -> dialog().setTitle("Выберите город")
+                        .setItems(found.map { it.label() }.toTypedArray()) { _, i -> setCity(found[i]) }
+                        .setNegativeButton("Назад") { _, _ -> showCitySearch() }
+                        .show()
+                }
+            }
+        }
     }
 
     private fun openAppInfo(app: AppInfo) {

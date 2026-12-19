@@ -31,4 +31,32 @@ class Prefs(context: Context) {
     var pinned: Set<String>
         get() = HashSet(sp.getStringSet("pinned", emptySet()) ?: emptySet())
         set(v) = sp.edit().putStringSet("pinned", HashSet(v)).apply()
+
+    /** Приложения, скрытые с главного экрана */
+    var hidden: Set<String>
+        get() = HashSet(sp.getStringSet("hidden", emptySet()) ?: emptySet())
+        set(v) = sp.edit().putStringSet("hidden", HashSet(v)).apply()
+
+    /** Показывать ли погоду в шапке */
+    var weatherOn: Boolean
+        get() = sp.getBoolean("weather_on", true)
+        set(v) = sp.edit().putBoolean("weather_on", v).apply()
+
+    /** Город для погоды (по умолчанию Москва). При смене кэш сбрасывается. */
+    var city: City
+        get() = City(
+            sp.getString("city_name", null) ?: "Москва",
+            sp.getString("city_lat", null)?.toDoubleOrNull() ?: 55.7558,
+            sp.getString("city_lon", null)?.toDoubleOrNull() ?: 37.6173
+        )
+        set(v) = sp.edit()
+            .putString("city_name", v.name)
+            .putString("city_lat", v.lat.toString())
+            .putString("city_lon", v.lon.toString())
+            .remove("weather_cache")
+            .apply()
+
+    var weatherCache: String?
+        get() = sp.getString("weather_cache", null)
+        set(v) = sp.edit().putString("weather_cache", v).apply()
 }
