@@ -19,7 +19,6 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import java.util.Calendar
 
 class MainActivity : Activity() {
 
@@ -27,6 +26,8 @@ class MainActivity : Activity() {
     private lateinit var prefs: Prefs
     private lateinit var bg: PineappleBackground
     private lateinit var grid: RecyclerView
+    private lateinit var mascot: MascotView
+    private lateinit var controller: MascotController
     private var apps: List<AppInfo> = emptyList()
     private var firstLoad = true
     private var ready = false
@@ -67,6 +68,9 @@ class MainActivity : Activity() {
 
         bg = findViewById<PineappleBackground>(R.id.bg)
         grid = findViewById<RecyclerView>(R.id.grid)
+        mascot = findViewById<MascotView>(R.id.mascot)
+        val bubble = findViewById<BubbleView>(R.id.bubble)
+        controller = MascotController(bubble, mascot)
 
         adapter = AppAdapter(emptyList(), ::launch, ::showAppMenu)
         grid.layoutManager = GridLayoutManager(this, prefs.columns)
@@ -77,15 +81,36 @@ class MainActivity : Activity() {
 
         applyLook()
 
-        // Параллакс: ананасы смещаются вслед за фокусом пульта
+        // Нажатие OK на ананасе: он смеётся
+        mascot.setOnClickListener { controller.tickle() }
+
+        // Параллакс фона, взгляд помощника и его реплики следуют за фокусом пульта
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, newFocus ->
             if (newFocus != null) {
                 val loc = IntArray(2)
                 newFocus.getLocationOnScreen(loc)
                 val dm = resources.displayMetrics
-                val cx = (loc[0] + newFocus.width / 2f) / dm.widthPixels
-                val cy = (loc[1] + newFocus.height / 2f) / dm.heightPixels
-                bg.setParallax((cx - 0.5f) * 2f, (cy - 0.5f) * 2f)
+                val fx = loc[0] + newFocus.width / 2f
+                val fy = loc[1] + newFocus.height / 2f
+                bg.setParallax((fx / dm.widthPixels - 0.5f) * 2f, (fy / dm.heightPixels - 0.5f) * 2f)
+
+                if (newFocus === mascot) {
+                    mascot.lookAt(0f, 0.2f)
+                } else {
+                    val ml = IntArray(2)
+                    mascot.getLocationOnScreen(ml)
+                    val mx = ml[0] + mascot.width / 2f
+                    val my = ml[1] + mascot.height * 0.6f
+                    mascot.lookAt(
+                        (fx - mx) / (dm.widthPixels / 2f),
+                        (fy - my) / (dm.heightPixels / 2f)
+                    )
+                    val item = grid.findContainingItemView(newFocus)
+                    if (item != null) {
+                        val pos = grid.getChildAdapterPosition(item)
+                        if (pos in apps.indices) controller.react(apps[pos])
+                    }
+                }
             }
         }
 
@@ -103,22 +128,17 @@ class MainActivity : Activity() {
         super.onResume()
         if (!ready) return
         try {
-            findViewById<TextView>(R.id.greeting).text = greeting()
             refresh(firstLoad)
             firstLoad = false
+            controller.onResume()
         } catch (e: Throwable) {
             showFatal(e)
         }
     }
 
-    private fun greeting(): String {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        return when (hour) {
-            in 5..11 -> "Доброе утро"
-            in 12..17 -> "Добрый день"
-            in 18..22 -> "Добрый вечер"
-            else -> "Доброй ночи"
-        }
+    override fun onPause() {
+        super.onPause()
+        if (ready) controller.onPause()
     }
 
     // ---------- оформление ----------
@@ -129,7 +149,6 @@ class MainActivity : Activity() {
 
         findViewById<TextView>(R.id.tv_time).setTextColor(t.text)
         findViewById<TextView>(R.id.tv_date).setTextColor(t.textSoft)
-        findViewById<TextView>(R.id.greeting).setTextColor(t.textSoft)
         findViewById<TextView>(R.id.hint).setTextColor(t.textSoft)
         findViewById<TextView>(R.id.title).setTextColor(t.text)
 
@@ -168,6 +187,7 @@ class MainActivity : Activity() {
             d.dismiss()
             applyLook()
             refresh(true)
+            controller.styleChanged()
             showCustomizeMenu()
         }.show()
     }
@@ -193,6 +213,7 @@ class MainActivity : Activity() {
             report(e)
         }
         apps = list
+        controller.appCount = maxOf(0, list.size - 2)
         adapter.submit(list, intro)
 
         ui.postDelayed({
@@ -281,6 +302,7 @@ class MainActivity : Activity() {
             if (which == 0) {
                 prefs.pinned = if (isPinned) pinned - app.pkg else pinned + app.pkg
                 refresh(false)
+                controller.pinned(!isPinned)
             } else {
                 openAppInfo(app)
             }

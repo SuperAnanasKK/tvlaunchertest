@@ -14,7 +14,7 @@ android {
         minSdk = 21
         targetSdk = 34
         versionCode = runNumber
-        versionName = "3.0.$runNumber"
+        versionName = "4.0.$runNumber"
     }
     buildTypes {
         release {
